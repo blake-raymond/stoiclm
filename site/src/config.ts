@@ -11,8 +11,30 @@ export const OFFER = "subscription";
 /** Paid founding lifetimes, then the offer is retired. */
 export const FOUNDING_BUYER_CAP = 100;
 
-/** Switch models here. Caching below assumes an Anthropic model on OpenRouter. */
+/** Switch the customer model here. Caching below assumes an Anthropic model on OpenRouter. */
 export const CHAT_MODEL = "anthropic/claude-sonnet-5.5";
+
+/**
+ * Owner sessions only. Customers stay on CHAT_MODEL.
+ * Live OpenRouter id, canonical slug google/gemini-4-neon-20261118.
+ * This model caches a stable prefix implicitly (4,096 token minimum) and does
+ * not support explicit cache breakpoints. A cache_control ttl is an Anthropic
+ * control and must not be sent. The system prompt is well above the minimum.
+ */
+export const OWNER_CHAT_MODEL = "google/gemini-4-neon";
+
+/**
+ * OpenRouter sticky-routing key for owner turns, so the shared prefix stays on
+ * one provider. Not a secret. Customer requests do not send it, and sending
+ * provider.order would disable this stickiness.
+ */
+export const OWNER_SESSION_ID = "oldcounsel-owner";
+
+/** Shorter than this, OLDCOUNSEL_OWNER_TOKEN is treated as unset. */
+export const OWNER_TOKEN_MIN_LENGTH = 32;
+
+/** Wrong sign-in attempts from one IP in an hour, then that IP waits. */
+export const OWNER_AUTH_FAILURES_PER_HOUR = 8;
 
 export const CHAT_TEMPERATURE = 0.7;
 

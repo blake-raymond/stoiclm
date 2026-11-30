@@ -6,6 +6,8 @@ import {
   MAX_MESSAGE_CHARS,
   MAX_OUTPUT_TOKENS,
   OPENROUTER_PROVIDER,
+  OWNER_CHAT_MODEL,
+  OWNER_SESSION_ID,
 } from "./config.ts";
 
 export interface ChatTurn {
@@ -64,6 +66,17 @@ export function parseTurns(raw: unknown): { ok: true; turns: ChatTurn[] } | { ok
   return { ok: true, turns };
 }
 
+export interface OwnerChatBody {
+  model: string;
+  temperature: number;
+  max_tokens: number;
+  stream: true;
+  session_id: string;
+  usage: { include: true };
+  stream_options: { include_usage: true };
+  messages: Array<{ role: "system"; content: string } | ChatTurn>;
+}
+
 /**
  * The system block is the whole prompt from build_prompt.py: persona, corpus, reminder.
  * It is passed through unchanged. User turns come after it, so the cached prefix
@@ -100,15 +113,45 @@ export function buildChatRequest(systemPrompt: string, turns: ChatTurn[]): OpenR
   };
 }
 
-let cachedHead: { prompt: string; json: string } | null = null;
+/**
+ * Owner model only. The system string is the cached prefix: the same bytes on
+ * every request, with turns after it. This model caches that prefix on its own.
+ * An Anthropic breakpoint, including a one-hour ttl, is the wrong mechanism and
+ * is left off. There is no provider order, because that disables sticky routing;
+ * session_id keeps later turns on the provider that can still see the prefix.
+ */
+export function buildOwnerChatRequest(systemPrompt: string, turns: ChatTurn[]): OwnerChatBody {
+  return {
+    model: OWNER_CHAT_MODEL,
+    temperature: CHAT_TEMPERATURE,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    stream: true,
+    session_id: OWNER_SESSION_ID,
+    usage: { include: true },
+    stream_options: { include_usage: true },
+    messages: [
+      { role: "system", content: systemPrompt },
+      ...turns,
+    ],
+  };
+}
+
+let cachedHead: { key: string; json: string } | null = null;
 
 /** JSON for OpenRouter. The system message is stringified once per isolate, then reused. */
-export function chatRequestJson(systemPrompt: string, turns: ChatTurn[]): string {
-  if (!cachedHead || cachedHead.prompt !== systemPrompt) {
-    const body = buildChatRequest(systemPrompt, []);
+export function chatRequestJson(
+  systemPrompt: string,
+  turns: ChatTurn[],
+  kind: "customer" | "owner" = "customer",
+): string {
+  const key = `${kind}\0${systemPrompt}`;
+  if (!cachedHead || cachedHead.key !== key) {
+    const body = kind === "owner"
+      ? buildOwnerChatRequest(systemPrompt, [])
+      : buildChatRequest(systemPrompt, []);
     const { messages, ...rest } = body;
     const head = JSON.stringify(rest).slice(0, -1) + `,"messages":[${JSON.stringify(messages[0])}`;
-    cachedHead = { prompt: systemPrompt, json: head };
+    cachedHead = { key, json: head };
   }
   const tail = turns.map((turn) => `,${JSON.stringify({ role: turn.role, content: turn.content })}`).join("");
   return `${cachedHead.json}${tail}]}`;

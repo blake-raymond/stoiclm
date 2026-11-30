@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CHAT_MODEL, CHAT_TEMPERATURE, OPENROUTER_PROVIDER } from "./config.ts";
-import { buildChatRequest, chatRequestJson, consumeOpenRouterSse, parseTurns } from "./openrouter.ts";
+import { CHAT_MODEL, CHAT_TEMPERATURE, OPENROUTER_PROVIDER, OWNER_CHAT_MODEL, OWNER_SESSION_ID } from "./config.ts";
+import { buildChatRequest, buildOwnerChatRequest, chatRequestJson, consumeOpenRouterSse, parseTurns } from "./openrouter.ts";
 
 const PROMPT = "PERSONA\n\n# memory header\nCORPUS\n\nREMINDER\n";
 
@@ -125,4 +125,48 @@ test("the sse reader reports finish_reason and thinking tokens", async () => {
 
 test("the output budget leaves room for thinking plus a full reply", () => {
   assert.ok(buildChatRequest("x", [{ role: "user", content: "hi" }]).max_tokens >= 3000);
+  assert.ok(buildOwnerChatRequest("x", [{ role: "user", content: "hi" }]).max_tokens >= 3000);
+});
+
+test("owner requests cache a stable prefix without an Anthropic breakpoint", () => {
+  assert.equal(CHAT_MODEL, "anthropic/claude-sonnet-5.5");
+  assert.equal(OWNER_CHAT_MODEL, "google/gemini-4-neon");
+  const turns = [{ role: "user" as const, content: "My private trouble" }];
+  const owner = buildOwnerChatRequest(PROMPT, turns);
+  assert.equal(owner.model, OWNER_CHAT_MODEL);
+  assert.equal(owner.session_id, OWNER_SESSION_ID);
+  assert.equal("provider" in owner, false);
+  assert.equal("cache_control" in owner, false);
+  assert.equal(owner.messages[0].role, "system");
+  assert.equal(owner.messages[0].content, PROMPT);
+  const ownerJson = chatRequestJson(PROMPT, turns, "owner");
+  const ownerParsed = JSON.parse(ownerJson) as {
+    model: string;
+    session_id: string;
+    provider?: unknown;
+    messages: Array<{ role: string; content: unknown }>;
+  };
+  assert.equal(ownerParsed.model, OWNER_CHAT_MODEL);
+  assert.equal(ownerParsed.session_id, OWNER_SESSION_ID);
+  assert.equal(ownerParsed.provider, undefined);
+  assert.equal(ownerParsed.messages[0].content, PROMPT);
+  assert.equal(ownerJson.includes("cache_control"), false);
+  assert.equal(ownerJson.includes("claude-on-aws"), false);
+  assert.equal(ownerJson.includes(turns[0].content), true);
+  const customer = chatRequestJson(PROMPT, turns);
+  const customerAgain = chatRequestJson(PROMPT, [
+    { role: "user", content: "Something else" },
+    { role: "assistant", content: "A reply" },
+    { role: "user", content: "And another" },
+  ]);
+  const first = JSON.parse(customer) as { model: string; provider: { only: string[] }; session_id?: string };
+  const second = JSON.parse(customerAgain) as { model: string; provider: { only: string[] } };
+  assert.equal(first.model, CHAT_MODEL);
+  assert.equal(second.model, CHAT_MODEL);
+  assert.deepEqual(first.provider.only, ["claude-on-aws"]);
+  assert.deepEqual(second.provider.only, ["claude-on-aws"]);
+  assert.equal(first.session_id, undefined);
+  assert.equal(customer.split("cache_control").length - 1, 1);
+  assert.equal(customerAgain.split("cache_control").length - 1, 1);
+  assert.equal(customer.includes("google/"), false);
 });

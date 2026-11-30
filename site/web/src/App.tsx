@@ -37,7 +37,7 @@ import { adapter, history, type AccessBlock } from "./runtime";
 
 type AccessView = {
   ok?: boolean;
-  tier?: "free" | "paid";
+  tier?: "free" | "paid" | "owner";
   replies_used?: number;
   replies_limit?: number;
   code?: string | null;
@@ -98,6 +98,7 @@ async function startPortal(): Promise<void> {
 }
 
 function statusLine(access: AccessView | null): string {
+  if (access?.tier === "owner") return "";
   if (!access || access.code || access.replies_limit === undefined || access.replies_used === undefined) return "";
   const left = Math.max(0, access.replies_limit - access.replies_used);
   if (access.tier === "paid") return `${left} of ${access.replies_limit} replies left this month.`;
@@ -292,7 +293,17 @@ function Paywall({ access, message }: { access: AccessView | null; message: stri
   );
 }
 
+function Composer() {
+  return (
+    <ComposerPrimitive.Root>
+      <ComposerPrimitive.Input className="field" placeholder={PLACEHOLDER} autoFocus rows={3} />
+      <ComposerPrimitive.Send className="cta">{SEND}</ComposerPrimitive.Send>
+    </ComposerPrimitive.Root>
+  );
+}
+
 function Dock({ access, block }: { access: AccessView | null; block: AccessBlock | null }) {
+  if (access?.tier === "owner") return <Composer />;
   if ((block?.code === "free_limit" || block?.code === "inactive") && block.message) {
     return <Paywall access={access} message={block.message} />;
   }
@@ -303,12 +314,7 @@ function Dock({ access, block }: { access: AccessView | null; block: AccessBlock
       </div>
     );
   }
-  return (
-    <ComposerPrimitive.Root>
-      <ComposerPrimitive.Input className="field" placeholder={PLACEHOLDER} autoFocus rows={3} />
-      <ComposerPrimitive.Send className="cta">{SEND}</ComposerPrimitive.Send>
-    </ComposerPrimitive.Root>
-  );
+  return <Composer />;
 }
 
 function Shell() {

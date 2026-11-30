@@ -27,6 +27,12 @@ interface Env {
    * At least 16 characters. Unset means chat and purchase grants stay closed.
    */
   ACCESS_SIGNING_SECRET?: string;
+  /**
+   * Owner sign-in token. At least 32 characters, or the owner entrance stays closed.
+   * Set with `wrangler secret put OLDCOUNSEL_OWNER_TOKEN`. Never commit a value.
+   * Unset leaves every customer route unchanged.
+   */
+  OLDCOUNSEL_OWNER_TOKEN?: string;
   /** Defaults to OpenRouter. Set only to point local dev at a mock. */
   OPENROUTER_API_BASE?: string;
   /** Defaults to https://api.stripe.com. Set only to point local dev at a mock. */

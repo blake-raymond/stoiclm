@@ -3,6 +3,9 @@
 # STRIPE_REFUND_KEY=
 # OPENROUTER_API_KEY=
 # ACCESS_SIGNING_SECRET=
+# Owner entrance. At least 32 characters. Generate with: openssl rand -hex 32
+# Do not commit a real token. .dev.vars is gitignored; this example stays empty.
+# OLDCOUNSEL_OWNER_TOKEN=
 # Point these at a local mock. Unset, they are the real OpenRouter and Stripe APIs.
 # OPENROUTER_API_BASE=http://127.0.0.1:8791/v1/chat/completions
 # STRIPE_API_BASE=http://127.0.0.1:8791

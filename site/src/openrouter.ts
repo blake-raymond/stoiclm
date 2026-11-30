@@ -6,6 +6,8 @@ import {
   MAX_MESSAGE_CHARS,
   MAX_OUTPUT_TOKENS,
   OPENROUTER_PROVIDER,
+  OWNER_CHAT_MODEL,
+  OWNER_SESSION_ID,
 } from "./config.ts";
 
 export interface ChatTurn {
@@ -64,6 +66,17 @@ export function parseTurns(raw: unknown): { ok: true; turns: ChatTurn[] } | { ok
   return { ok: true, turns };
 }
 
+export interface OwnerChatBody {
+  model: string;
+  temperature: number;
+  max_tokens: number;
+  stream: true;
+  session_id: string;
+  usage: { include: true };
+  stream_options: { include_usage: true };
+  messages: Array<{ role: "system"; content: string } | ChatTurn>;
+}
+
 /**
  * The system block is the whole prompt from build_prompt.py: persona, corpus, reminder.
  * It is passed through unchanged. User turns come after it, so the cached prefix
@@ -100,15 +113,46 @@ export function buildChatRequest(systemPrompt: string, turns: ChatTurn[]): OpenR
   };
 }
 
-let cachedHead: { prompt: string; json: string } | null = null;
+/**
+ * Owner model only. The system string is the cached prefix: the same bytes on
+ * every request, with turns after it. Gemini 4 Carbon caches that prefix on its
+ * own (implicit, 4,096 token minimum). Explicit caching is not supported, so an
+ * Anthropic breakpoint, including a one-hour ttl, is left off. There is no
+ * provider order, because that disables sticky routing; session_id keeps later
+ * turns on the provider that can still see the prefix.
+ */
+export function buildOwnerChatRequest(systemPrompt: string, turns: ChatTurn[]): OwnerChatBody {
+  return {
+    model: OWNER_CHAT_MODEL,
+    temperature: CHAT_TEMPERATURE,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    stream: true,
+    session_id: OWNER_SESSION_ID,
+    usage: { include: true },
+    stream_options: { include_usage: true },
+    messages: [
+      { role: "system", content: systemPrompt },
+      ...turns,
+    ],
+  };
+}
+
+let cachedHead: { key: string; json: string } | null = null;
 
 /** JSON for OpenRouter. The system message is stringified once per isolate, then reused. */
-export function chatRequestJson(systemPrompt: string, turns: ChatTurn[]): string {
-  if (!cachedHead || cachedHead.prompt !== systemPrompt) {
-    const body = buildChatRequest(systemPrompt, []);
+export function chatRequestJson(
+  systemPrompt: string,
+  turns: ChatTurn[],
+  kind: "customer" | "owner" = "customer",
+): string {
+  const key = `${kind}\0${systemPrompt}`;
+  if (!cachedHead || cachedHead.key !== key) {
+    const body = kind === "owner"
+      ? buildOwnerChatRequest(systemPrompt, [])
+      : buildChatRequest(systemPrompt, []);
     const { messages, ...rest } = body;
     const head = JSON.stringify(rest).slice(0, -1) + `,"messages":[${JSON.stringify(messages[0])}`;
-    cachedHead = { prompt: systemPrompt, json: head };
+    cachedHead = { key, json: head };
   }
   const tail = turns.map((turn) => `,${JSON.stringify({ role: turn.role, content: turn.content })}`).join("");
   return `${cachedHead.json}${tail}]}`;
@@ -126,6 +170,8 @@ export interface StreamUsage {
   completionTokens: number | null;
   cachedTokens: number | null;
   cacheWriteTokens: number | null;
+  reasoningTokens: number | null;
+  finishReason: string | null;
 }
 
 function numberOrNull(value: unknown): number | null {
@@ -155,6 +201,8 @@ export async function consumeOpenRouterSse(
     completionTokens: null,
     cachedTokens: null,
     cacheWriteTokens: null,
+    reasoningTokens: null,
+    finishReason: null,
   };
   const take = (chunk: string, flush: boolean) => {
     buffer += chunk;
@@ -174,13 +222,14 @@ export async function consumeOpenRouterSse(
       if (!parsed || typeof parsed !== "object") continue;
       const record = parsed as {
         error?: { message?: unknown };
-        choices?: Array<{ delta?: { content?: unknown } }>;
+        choices?: Array<{ delta?: { content?: unknown }; finish_reason?: unknown }>;
         usage?: {
           cost?: unknown;
           prompt_tokens?: unknown;
           completion_tokens?: unknown;
           cache_creation_input_tokens?: unknown;
           prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown };
+          completion_tokens_details?: { reasoning_tokens?: unknown };
         };
       };
       if (record.error) {
@@ -192,6 +241,8 @@ export async function consumeOpenRouterSse(
         text += piece;
         onDelta(piece);
       }
+      const finish = record.choices?.[0]?.finish_reason;
+      if (typeof finish === "string" && finish) usage.finishReason = finish;
       if (record.usage) {
         const cost = numberOrNull(record.usage.cost);
         if (cost !== null && cost >= 0) usage.costMicro = Math.round(cost * 1_000_000);
@@ -201,6 +252,7 @@ export async function consumeOpenRouterSse(
         usage.cachedTokens = numberOrNull(details?.cached_tokens);
         usage.cacheWriteTokens = numberOrNull(details?.cache_write_tokens)
           ?? numberOrNull(record.usage.cache_creation_input_tokens);
+        usage.reasoningTokens = numberOrNull(record.usage.completion_tokens_details?.reasoning_tokens);
       }
     }
   };

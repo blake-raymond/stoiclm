@@ -122,3 +122,21 @@ export function requestIsSecure(request: Request): boolean {
 export function newId(): string {
   return crypto.randomUUID();
 }
+
+const OWNER_COOKIE = "oc_owner";
+const OWNER_SUBJECT = "owner-session-v1";
+
+export async function ownerCookie(secret: string, now: number, secure: boolean): Promise<string> {
+  return cookieHeader(OWNER_COOKIE, await encode(OWNER_SUBJECT, secret, now), secure);
+}
+
+export function clearOwnerCookie(secure: boolean): string {
+  return clearCookie(OWNER_COOKIE, secure);
+}
+
+/** True only when the cookie was signed with this secret and names the owner subject. */
+export async function ownerCookieValid(request: Request, secret: string, now: number): Promise<boolean> {
+  const token = readCookie(request.headers.get("cookie"), OWNER_COOKIE);
+  if (!token) return false;
+  return (await decode(token, secret, now)) === OWNER_SUBJECT;
+}

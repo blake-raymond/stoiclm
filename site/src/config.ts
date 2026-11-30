@@ -11,8 +11,31 @@ export const OFFER = "subscription";
 /** Paid founding lifetimes, then the offer is retired. */
 export const FOUNDING_BUYER_CAP = 100;
 
-/** Switch models here. Caching below assumes an Anthropic model on OpenRouter. */
+/** Switch the customer model here. Caching below assumes an Anthropic model on OpenRouter. */
 export const CHAT_MODEL = "anthropic/claude-sonnet-5.5";
+
+/**
+ * Owner sessions only. Customers stay on CHAT_MODEL.
+ * Live OpenRouter id, canonical slug google/gemini-4-carbon-20261110.
+ * The batch id google/gemini-4-carbon:batch is a different endpoint and is not used.
+ * Carbon caches a stable prefix implicitly (4,096 token minimum) and does not
+ * support explicit cache breakpoints. A cache_control ttl is an Anthropic
+ * control and must not be sent. The system prompt is well above the minimum.
+ */
+export const OWNER_CHAT_MODEL = "google/gemini-4-carbon";
+
+/**
+ * OpenRouter sticky-routing key for owner turns, so the shared prefix stays on
+ * one provider. Not a secret. Customer requests do not send it, and sending
+ * provider.order would disable this stickiness.
+ */
+export const OWNER_SESSION_ID = "oldcounsel-owner";
+
+/** Shorter than this, OLDCOUNSEL_OWNER_TOKEN is treated as unset. */
+export const OWNER_TOKEN_MIN_LENGTH = 32;
+
+/** Wrong sign-in attempts from one IP in an hour, then that IP waits. */
+export const OWNER_AUTH_FAILURES_PER_HOUR = 8;
 
 export const CHAT_TEMPERATURE = 0.7;
 
@@ -22,8 +45,13 @@ export const CHAT_TEMPERATURE = 0.7;
  */
 export const OPENROUTER_PROVIDER = "claude-on-aws";
 
-/** Caps a reply near the persona's usual length and bounds output cost. */
-export const MAX_OUTPUT_TOKENS = 1200;
+/**
+ * Bounds output cost. On Sonnet this budget covers the model's thinking AND the
+ * visible reply: a measured 434-word reply used 1,310 tokens (592 of them
+ * thinking), so a 1,200 cap cut replies off mid-sentence. The persona asks
+ * for 250 to 450 words; 4,000 leaves room for thinking plus a long reply.
+ */
+export const MAX_OUTPUT_TOKENS = 4000;
 
 /**
  * One free conversation, counted in assistant replies.
@@ -52,7 +80,7 @@ export const CACHED_REPLY_MICRO_USD = 44_000;
  * real cost. A cold cache re-bills the whole prompt. Listed prices for
  * claude-sonnet-5.5 (per token): input $0.000002, 1-hour cache write $0.000004
  * (2x input), cache read $0.0000001, output $0.00001.
- * 308_000 * $0.000004 = $1.232 write, plus 1_200 output tokens = $0.012.
+ * 308_000 * $0.000004 = $1.232 write, plus 4_000 output tokens = $0.04.
  * $1.40 covers that cold reply. The breakpoint asks for a 1-hour TTL.
  */
 export const COLD_REPLY_RESERVE_MICRO_USD = 1_400_000;

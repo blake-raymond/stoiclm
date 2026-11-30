@@ -19,17 +19,11 @@ Chat needs `OPENROUTER_API_KEY` and `ACCESS_SIGNING_SECRET` (at least 16 charact
 
 ## What the page does
 
-The example is a real reply from the eval on source set F. The question and the reply are unedited. The reply is long, so the first paragraph shows and the rest opens with "Read the full reply". No words are removed. `prompt/meta.json` still records that eval (`google/gemini-3.6-flash`, o200k tokens). The live chat model is `CHAT_MODEL` in `src/config.ts`.
+The landing examples are three short written exchanges: a coworker, a sibling, and a decision. They are not a live model reply. `prompt/meta.json` still records the source-set F eval (`google/gemini-3.6-flash`, o200k tokens). The live chat model is `CHAT_MODEL` in `src/config.ts`.
 
-Hero hooks: the default page, `?v=b`, and `?v=c`. The choice sticks in `localStorage` under `oc_v`.
+The hero is the default copy. `?v=b` and `?v=c` do not change it. `track.js` still records variant `a`, `b`, or `c` when a visit has one stored under `oc_v`.
 
-"Start a conversation" goes to `/chat`. "Get lifetime access" opens the sheet, then goes to:
-
-```
-https://buy.stripe.com/5kQ6oJakdaKugGS2SNfw404?client_reference_id=<button>_<variant>
-```
-
-The chat paywall uses `chat`. `<variant>` is `a`, `b`, or `c`. Stripe Checkout stores the anonymous id as `client_reference_id`.
+"Start a conversation" goes to `/chat`. Subscribe and Get founding access post `{ plan }` to `/api/checkout`. The Worker creates the Checkout Session. The chat paywall uses the same route. Stripe stores the anonymous id as `client_reference_id`.
 
 ## Chat
 
@@ -41,9 +35,21 @@ The model, temperature, and OpenRouter provider pin are `CHAT_MODEL`, `CHAT_TEMP
 
 Returning on another device: if the email binding can send and `ACCESS_SIGNING_SECRET` is set, `/api/access/restore` emails a 6-digit code. Otherwise the page says to email help@oldcounsel.com. Cloudflare Email Sending is not available on the Workers free plan, so a production deploy on that plan uses the help@ sentence.
 
+## Owner
+
+`/owner` is a private entrance for the site owner. It is not linked from the public pages and it is not in the sitemap. Customers never take this path, and their model stays `CHAT_MODEL`.
+
+Set `OLDCOUNSEL_OWNER_TOKEN` with `npx wrangler secret put OLDCOUNSEL_OWNER_TOKEN`. Generate it with `openssl rand -hex 32`. The value is not written in this repo. Shorter than 32 characters is treated as unset, which leaves the entrance closed.
+
+On a phone or a Mac, open `https://oldcounsel.com/owner`, paste the token, and sign in. That sets an HttpOnly cookie, `oc_owner`, for 400 days. A one-tap link is `https://oldcounsel.com/owner#` plus the token. The fragment is not sent to the server. The page removes it from the address bar and posts the token in the body. Do not put the token in a query string, and do not share the link. Eight wrong attempts from one IP in an hour lock that IP until the hour ends.
+
+An owner session uses `OWNER_CHAT_MODEL` (`google/gemini-4-carbon`). The system prompt is sent as one stable string, with no `cache_control` breakpoint, and `session_id` is `oldcounsel-owner` so OpenRouter can keep that prefix on one provider. Carbon caches the prefix implicitly. Explicit caching is not supported, so the request does not send an Anthropic breakpoint. The customer request still pins `claude-on-aws` and still sends the one-hour Anthropic breakpoint.
+
+Owner replies skip the free cap, the monthly cap, the chat rate limit, and the daily spend guard. They do not write `usage_counters` or `spend_daily`, and they do not change grants, refunds, or billing. There is no app-level cap on this path. The OpenRouter key's own spend limit still applies. Sign out from `/owner`, or `POST /api/owner/logout`.
+
 ## Events
 
-`POST /api/event` stores one event. There are no third-party trackers. The variant stickiness uses `localStorage`. Access uses two first-party httpOnly cookies, `oc_anon` and `oc_access`. UTM parameters seen on a visit are kept in `sessionStorage` so the thanks page can still send them after Stripe redirects back in the same tab. `/chat` also sends `page_view`.
+`POST /api/event` stores one event. There are no third-party trackers. The variant stickiness uses `localStorage`. Access uses two first-party httpOnly cookies, `oc_anon` and `oc_access`. The owner entrance adds `oc_owner`, which is separate from those two. UTM parameters seen on a visit are kept in `sessionStorage` so the thanks page can still send them after Stripe redirects back in the same tab. `/chat` also sends `page_view`.
 
 | Event | When |
 | --- | --- |
@@ -54,7 +60,7 @@ Returning on another device: if the email binding can send and `ACCESS_SIGNING_S
 | `link_click` | a repo or X link is clicked |
 | `cta_click` | a landing button, including one that goes to `/chat` |
 | `door_view` | the sheet opens |
-| `checkout_click` | the pay button in the sheet |
+| `checkout_click` | a pay button, on the pricing section (`offer`) or the chat paywall (`chat`) |
 | `door_close` | the sheet is dismissed |
 | `purchase_return` | `/thanks` loads, including `session_id` |
 | `purchase` | Stripe `checkout.session.completed`, once the webhook secret is set |
@@ -167,10 +173,11 @@ Do this only when the site should actually go live. oldcounsel.com is already on
 6. Configure the Customer Portal (cancel, switch monthly and yearly, update card). Then `npx wrangler secret put STRIPE_PORTAL_ENABLED` with the value `1`. Until that is set, "Cancel any time" stays hidden.
 7. `npx wrangler secret put OPENROUTER_API_KEY`
 8. `npx wrangler secret put ACCESS_SIGNING_SECRET` (for example `openssl rand -base64 32`). Rotating it logs everyone out.
-9. `npx wrangler secret put STRIPE_REFUND_KEY` with the restricted key described above. The same key creates Checkout Sessions, opens the billing portal, and reads Checkout Sessions for `/thanks`.
-10. `npx wrangler secret put STRIPE_WEBHOOK_SECRET`. Point the webhook at `https://oldcounsel.com/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`.
-11. `python3 ../scripts/build_prompt.py` and `npm run build:web` before deploy, so the prompt and `/chat` are in the bundle. `npm run dev` does both.
-12. `npx wrangler deploy` only when the site should actually go live.
+9. `npx wrangler secret put OLDCOUNSEL_OWNER_TOKEN` with the output of `openssl rand -hex 32`. Leave it unset to keep `/owner` closed. Rotating it signs the owner out. This does not change customer chat.
+10. `npx wrangler secret put STRIPE_REFUND_KEY` with the restricted key described above. The same key creates Checkout Sessions, opens the billing portal, and reads Checkout Sessions for `/thanks`.
+11. `npx wrangler secret put STRIPE_WEBHOOK_SECRET`. Point the webhook at `https://oldcounsel.com/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`.
+12. `python3 ../scripts/build_prompt.py` and `npm run build:web` before deploy, so the prompt and `/chat` are in the bundle. `npm run dev` does both.
+13. `npx wrangler deploy` only when the site should actually go live.
 
 Optional vars, left unset so the code defaults apply: `DAILY_SPEND_LIMIT_USD` (50), `CHAT_RATE_ANON_PER_HOUR` (30), `CHAT_RATE_IP_PER_HOUR` (60).
 

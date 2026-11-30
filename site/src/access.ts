@@ -5,6 +5,7 @@ import {
   COLD_REPLY_RESERVE_MICRO_USD,
   FREE_CONVERSATION_REPLIES,
   MONTHLY_REPLY_CAP,
+  OWNER_AUTH_FAILURES_PER_HOUR,
   dailySpendLimitMicro,
   rateLimit,
 } from "./config.ts";
@@ -177,6 +178,23 @@ async function hitLimit(db: D1Database, bucket: string, max: number, now: number
      RETURNING hits`,
   ).bind(bucket, windowStart).first<{ hits: number }>();
   return (row?.hits ?? 1) > max;
+}
+
+async function ownerAuthBucket(ip: string): Promise<string> {
+  return `owner-auth:${await sha256Hex(`oc-owner-auth\n${ip}`)}`;
+}
+
+/** Failed owner sign-ins only. This bucket is not an anonymous or IP chat limit. */
+export async function ownerSignInBlocked(db: D1Database, ip: string, now: number): Promise<boolean> {
+  const windowStart = Math.floor(now / CHAT_RATE_WINDOW_MS) * CHAT_RATE_WINDOW_MS;
+  const row = await db.prepare(
+    "SELECT hits FROM chat_limits WHERE bucket = ?1 AND window_start = ?2",
+  ).bind(await ownerAuthBucket(ip), windowStart).first<{ hits: number }>();
+  return (row?.hits ?? 0) >= OWNER_AUTH_FAILURES_PER_HOUR;
+}
+
+export async function noteOwnerSignInFailure(db: D1Database, ip: string, now: number): Promise<void> {
+  await hitLimit(db, await ownerAuthBucket(ip), OWNER_AUTH_FAILURES_PER_HOUR, now);
 }
 
 export async function chatRateLimited(

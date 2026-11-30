@@ -1,5 +1,6 @@
 import { handleAccess, handleChat } from "./chat";
 import { handleCheckout, handleOffer, handlePortal, handleStripeWebhook } from "./billing";
+import { handleOwnerLogout, handleOwnerPage, handleOwnerSession } from "./owner";
 import { OFFER } from "./config";
 import { insertEvent, sanitizePublicEvent } from "./events";
 import { boundFetch, json } from "./http";
@@ -133,6 +134,18 @@ export default {
     if (path === "/api/chat") {
       if (request.method !== "POST") return json({ ok: false }, 405);
       return handleChat(request, env, { fetchImpl: boundFetch, now: () => Date.now(), systemPrompt });
+    }
+    if (path === "/api/owner/session") {
+      if (request.method !== "POST") return json({ ok: false }, 405);
+      return handleOwnerSession(request, env, Date.now());
+    }
+    if (path === "/api/owner/logout") {
+      if (request.method !== "POST") return json({ ok: false }, 405);
+      return handleOwnerLogout(request);
+    }
+    if (path === "/owner" || path === "/owner/") {
+      if (request.method !== "GET" && request.method !== "HEAD") return json({ ok: false }, 405);
+      return handleOwnerPage(request, env, Date.now());
     }
     if (path === "/api/access") {
       if (request.method !== "GET") return json({ ok: false }, 405);

@@ -43,7 +43,7 @@ Set `OLDCOUNSEL_OWNER_TOKEN` with `npx wrangler secret put OLDCOUNSEL_OWNER_TOKE
 
 On a phone or a Mac, open `https://oldcounsel.com/owner`, paste the token, and sign in. That sets an HttpOnly cookie, `oc_owner`, for 400 days. A one-tap link is `https://oldcounsel.com/owner#` plus the token. The fragment is not sent to the server. The page removes it from the address bar and posts the token in the body. Do not put the token in a query string, and do not share the link. Eight wrong attempts from one IP in an hour lock that IP until the hour ends.
 
-An owner session uses `OWNER_CHAT_MODEL` (`google/gemini-4-neon`). The system prompt is sent as one stable string, with no `cache_control` breakpoint, and `session_id` is `oldcounsel-owner` so OpenRouter can keep that prefix on one provider. Neon caches the prefix implicitly. The customer request still pins `claude-on-aws` and still sends the one-hour Anthropic breakpoint.
+An owner session uses `OWNER_CHAT_MODEL` (`google/gemini-4-carbon`). The system prompt is sent as one stable string, with no `cache_control` breakpoint, and `session_id` is `oldcounsel-owner` so OpenRouter can keep that prefix on one provider. Carbon caches the prefix implicitly. Explicit caching is not supported, so the request does not send an Anthropic breakpoint. The customer request still pins `claude-on-aws` and still sends the one-hour Anthropic breakpoint.
 
 Owner replies skip the free cap, the monthly cap, the chat rate limit, and the daily spend guard. They do not write `usage_counters` or `spend_daily`, and they do not change grants, refunds, or billing. There is no app-level cap on this path. The OpenRouter key's own spend limit still applies. Sign out from `/owner`, or `POST /api/owner/logout`.
 

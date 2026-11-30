@@ -221,7 +221,7 @@ test("a forged cookie and a signed-out cookie are not owner sessions", async () 
   assert.equal((await after.json() as { tier: string }).tier, "free");
 });
 
-test("owner chat uses Neon, skips every app cap, and does not meter customers", async () => {
+test("owner chat uses Carbon, skips every app cap, and does not meter customers", async () => {
   const { db } = openTestDb();
   const calls: Array<{ model: string; provider?: { only: string[] }; session_id?: string; messages: unknown[] }> = [];
   const fetchImpl: typeof fetch = async (input, init) => {

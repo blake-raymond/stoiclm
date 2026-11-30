@@ -115,10 +115,11 @@ export function buildChatRequest(systemPrompt: string, turns: ChatTurn[]): OpenR
 
 /**
  * Owner model only. The system string is the cached prefix: the same bytes on
- * every request, with turns after it. This model caches that prefix on its own.
- * An Anthropic breakpoint, including a one-hour ttl, is the wrong mechanism and
- * is left off. There is no provider order, because that disables sticky routing;
- * session_id keeps later turns on the provider that can still see the prefix.
+ * every request, with turns after it. Gemini 4 Carbon caches that prefix on its
+ * own (implicit, 4,096 token minimum). Explicit caching is not supported, so an
+ * Anthropic breakpoint, including a one-hour ttl, is left off. There is no
+ * provider order, because that disables sticky routing; session_id keeps later
+ * turns on the provider that can still see the prefix.
  */
 export function buildOwnerChatRequest(systemPrompt: string, turns: ChatTurn[]): OwnerChatBody {
   return {

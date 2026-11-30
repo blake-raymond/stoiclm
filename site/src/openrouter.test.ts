@@ -130,7 +130,7 @@ test("the output budget leaves room for thinking plus a full reply", () => {
 
 test("owner requests cache a stable prefix without an Anthropic breakpoint", () => {
   assert.equal(CHAT_MODEL, "anthropic/claude-sonnet-5.5");
-  assert.equal(OWNER_CHAT_MODEL, "google/gemini-4-neon");
+  assert.equal(OWNER_CHAT_MODEL, "google/gemini-4-carbon");
   const turns = [{ role: "user" as const, content: "My private trouble" }];
   const owner = buildOwnerChatRequest(PROMPT, turns);
   assert.equal(owner.model, OWNER_CHAT_MODEL);

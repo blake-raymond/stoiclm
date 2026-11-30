@@ -16,12 +16,13 @@ export const CHAT_MODEL = "anthropic/claude-sonnet-5.5";
 
 /**
  * Owner sessions only. Customers stay on CHAT_MODEL.
- * Live OpenRouter id, canonical slug google/gemini-4-neon-20261118.
- * This model caches a stable prefix implicitly (4,096 token minimum) and does
- * not support explicit cache breakpoints. A cache_control ttl is an Anthropic
+ * Live OpenRouter id, canonical slug google/gemini-4-carbon-20261110.
+ * The batch id google/gemini-4-carbon:batch is a different endpoint and is not used.
+ * Carbon caches a stable prefix implicitly (4,096 token minimum) and does not
+ * support explicit cache breakpoints. A cache_control ttl is an Anthropic
  * control and must not be sent. The system prompt is well above the minimum.
  */
-export const OWNER_CHAT_MODEL = "google/gemini-4-neon";
+export const OWNER_CHAT_MODEL = "google/gemini-4-carbon";
 
 /**
  * OpenRouter sticky-routing key for owner turns, so the shared prefix stays on
